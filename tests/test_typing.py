@@ -13,6 +13,7 @@ from typing import Any
 from django.urls import URLPattern
 
 from liveview import liveview_handler, send
+from liveview.consumers import AsyncLiveViewConsumer
 from liveview.routing import get_liveview_path, get_liveview_urlpatterns
 
 
@@ -23,6 +24,7 @@ def say_hello(consumer: Any, content: dict[str, Any]) -> None:
 
 patterns: list[URLPattern] = get_liveview_urlpatterns()
 single: URLPattern = get_liveview_path()
+async_path: URLPattern = get_liveview_path(consumer=AsyncLiveViewConsumer)
 reveal_type(say_hello)
 """
 

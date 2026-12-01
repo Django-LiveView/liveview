@@ -1,5 +1,7 @@
 """Tests for liveview.connections.send."""
 
+import json
+
 import pytest
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
@@ -8,6 +10,7 @@ from liveview import send
 from liveview.connections import BROADCAST_GROUP
 
 MESSAGE = {"target": "#main", "html": "<p>Hi</p>"}
+BROADCAST_EVENT = {"type": "broadcast_message", "text": json.dumps(MESSAGE)}
 
 
 class BroadcastingConsumer:
@@ -67,7 +70,7 @@ def test_broadcast_without_consumer_reaches_broadcast_group():
     send(None, MESSAGE, broadcast=True)
 
     # Then
-    assert receive() == {"type": "broadcast_message", "message": MESSAGE}
+    assert receive() == BROADCAST_EVENT
 
 
 def test_broadcast_fallback_uses_consumer_broadcast_group(consumer):
@@ -79,7 +82,7 @@ def test_broadcast_fallback_uses_consumer_broadcast_group(consumer):
     send(consumer, MESSAGE, broadcast=True)
 
     # Then
-    assert receive() == {"type": "broadcast_message", "message": MESSAGE}
+    assert receive() == BROADCAST_EVENT
     assert consumer.sent == []
 
 
@@ -100,4 +103,43 @@ def test_broadcast_without_channel_layer_or_consumer_raises(settings):
 
     # When / Then
     with pytest.raises(RuntimeError, match="No channel layer configured"):
+        send(None, MESSAGE, broadcast=True)
+
+
+def test_send_to_async_consumer_runs_its_coroutine():
+    # Given
+    class AsyncConsumer:
+        def __init__(self):
+            self.sent = []
+
+        async def send_json(self, data):
+            self.sent.append(data)
+
+    consumer = AsyncConsumer()
+
+    # When
+    send(consumer, MESSAGE)
+
+    # Then
+    assert consumer.sent == [MESSAGE]
+
+
+def test_broadcast_without_consumer_uses_broadcast_group_setting(settings):
+    # Given
+    settings.LIVEVIEW_BROADCAST_GROUP = "everyone"
+    receive = join_group("everyone")
+
+    # When
+    send(None, MESSAGE, broadcast=True)
+
+    # Then
+    assert receive() == BROADCAST_EVENT
+
+
+def test_broadcast_without_consumer_fails_when_group_is_disabled(settings):
+    # Given
+    settings.LIVEVIEW_BROADCAST_GROUP = None
+
+    # When / Then
+    with pytest.raises(RuntimeError, match="broadcast group is disabled"):
         send(None, MESSAGE, broadcast=True)

@@ -2,11 +2,17 @@
 
 import pytest
 from channels.layers import get_channel_layer
+from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
+from django.urls import path
 
 from liveview import liveview_handler, send
 from liveview.connections import BROADCAST_GROUP
-from liveview.consumers import camel_to_snake, convert_keys_to_snake_case
+from liveview.consumers import (
+    LiveViewConsumer,
+    camel_to_snake,
+    convert_keys_to_snake_case,
+)
 
 
 @pytest.mark.parametrize(
@@ -172,3 +178,91 @@ async def test_disconnect_leaves_room_and_broadcast_groups(make_communicator):
     assert "room_room-b" not in groups
     assert len(groups["room_room-a"]) == 1
     await stayer.disconnect()
+
+
+async def test_failing_handler_keeps_the_connection_open(communicator):
+    # Given
+    @liveview_handler("explode")
+    def explode(consumer, content):
+        raise RuntimeError("boom")
+
+    # When
+    await communicator.send_json_to({"function": "explode"})
+    error = await communicator.receive_json_from()
+    await communicator.send_json_to(
+        {"function": "say_hello", "data": {"userName": "Ada"}}
+    )
+    reply = await communicator.receive_json_from()
+
+    # Then
+    assert error == {"error": "Handler error: boom", "function": "explode"}
+    assert reply == {"target": "#greeting", "html": "<p>Hello, Ada!</p>"}
+
+
+async def test_broadcast_message_accepts_hand_built_events(communicator):
+    # Given
+    channel_layer = get_channel_layer()
+    event = {"type": "broadcast_message", "message": {"html": "Legacy"}}
+
+    # When
+    await channel_layer.group_send(BROADCAST_GROUP, event)
+
+    # Then
+    assert await communicator.receive_json_from() == {"html": "Legacy"}
+
+
+async def test_broadcast_group_setting_renames_the_global_group(
+    make_communicator, settings
+):
+    # Given
+    settings.LIVEVIEW_BROADCAST_GROUP = "everyone"
+    communicator = make_communicator()
+    await communicator.connect()
+
+    # When
+    groups = get_channel_layer().groups
+
+    # Then
+    assert "everyone" in groups
+    assert BROADCAST_GROUP not in groups
+    await communicator.disconnect()
+
+
+async def test_disabled_broadcast_group_is_not_joined(make_communicator, settings):
+    # Given
+    settings.LIVEVIEW_BROADCAST_GROUP = None
+
+    @liveview_handler("announce_disabled")
+    def announce_disabled(consumer, content):
+        send(consumer, {"html": "News!"}, broadcast=True)
+
+    communicator = make_communicator(room="room-a")
+    await communicator.connect()
+
+    # When
+    await communicator.send_json_to({"function": "announce_disabled"})
+    response = await communicator.receive_json_from()
+
+    # Then
+    assert list(get_channel_layer().groups) == ["room_room-a"]
+    assert "Broadcasting to all is disabled" in response["error"]
+    await communicator.disconnect()
+
+
+async def test_subclass_broadcast_group_wins_over_the_setting(settings):
+    # Given
+    settings.LIVEVIEW_BROADCAST_GROUP = None
+
+    class TeamConsumer(LiveViewConsumer):
+        broadcast_group = "team"
+
+    application = URLRouter([path("ws/team/<str:room_name>/", TeamConsumer.as_asgi())])
+    communicator = WebsocketCommunicator(application, "/ws/team/room-a/")
+    await communicator.connect()
+
+    # When
+    groups = get_channel_layer().groups
+
+    # Then
+    assert "team" in groups
+    await communicator.disconnect()

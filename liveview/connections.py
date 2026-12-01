@@ -1,13 +1,36 @@
+import inspect
+import json
 import logging
 from typing import Any
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-# Group every LiveView consumer joins on connect
+# Group every LiveView consumer joins on connect (see LIVEVIEW_BROADCAST_GROUP)
 BROADCAST_GROUP = "broadcast"
+
+
+def get_broadcast_group() -> str | None:
+    """
+    Return the group every consumer joins to receive broadcasts.
+
+    Configurable with the LIVEVIEW_BROADCAST_GROUP setting. Set it to None to
+    disable the global group: consumers then skip the extra group_add and
+    group_discard on every connection, and broadcasting to all is not available.
+    """
+    return getattr(settings, "LIVEVIEW_BROADCAST_GROUP", BROADCAST_GROUP)
+
+
+def broadcast_event(data: dict[str, Any]) -> dict[str, Any]:
+    """
+    Channel layer event delivered to every consumer of a group.
+
+    The message is serialized here, once, instead of once per receiving consumer.
+    """
+    return {"type": "broadcast_message", "text": json.dumps(data)}
 
 
 def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
@@ -24,7 +47,11 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
     if not broadcast:
         if consumer is None:
             raise ValueError("Consumer cannot be None when not broadcasting.")
-        consumer.send_json(data)
+        if inspect.iscoroutinefunction(consumer.send_json):
+            # Async consumers run handlers in a worker thread
+            async_to_sync(consumer.send_json)(data)
+        else:
+            consumer.send_json(data)
         return
 
     # Use the consumer method if available
@@ -33,17 +60,19 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         return
 
     # Fallback: send directly through the channel layer
-    group = getattr(consumer, "broadcast_group", BROADCAST_GROUP)
+    group = getattr(consumer, "broadcast_group", get_broadcast_group())
     try:
+        if not group:
+            raise RuntimeError(
+                "The broadcast group is disabled (LIVEVIEW_BROADCAST_GROUP = None)."
+            )
         channel_layer = get_channel_layer()
         if channel_layer is None:
             raise RuntimeError("No channel layer configured (CHANNEL_LAYERS).")
-        async_to_sync(channel_layer.group_send)(
-            group, {"type": "broadcast_message", "message": data}
-        )
+        async_to_sync(channel_layer.group_send)(group, broadcast_event(data))
     except Exception:
         logger.exception("Error sending broadcast message")
         if consumer is None:
             raise
         # As fallback, send only to current consumer
-        consumer.send_json(data)
+        send(consumer, data)
