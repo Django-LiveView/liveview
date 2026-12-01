@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from functools import lru_cache
@@ -13,6 +14,7 @@ from channels.generic.websocket import (
 from liveview.connections import (
     BROADCAST_GROUP,
     broadcast_event,
+    call_from_thread,
     get_broadcast_group,
     is_client_disconnected,
     send,
@@ -183,6 +185,8 @@ class AsyncLiveViewConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
     broadcast_group: str | None = BROADCAST_GROUP
 
     async def connect(self) -> None:
+        # Loop that owns this connection: sends from other threads run here
+        self.liveview_loop = asyncio.get_running_loop()
         self.room_name = self.scope["url_route"]["kwargs"]["room_name"]
         self.room_group_name = f"room_{self.room_name}"
         self.broadcast_group = resolve_broadcast_group(type(self))
@@ -226,11 +230,11 @@ class AsyncLiveViewConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
         else:
             await self.send_json(event["message"])
 
-    # Synchronous helpers, for handlers (they run in a worker thread)
+    # Synchronous helpers, for handlers and the threads they start
 
     def send_to_group(self, group_name: str, message: dict[str, Any]) -> None:
-        async_to_sync(self.channel_layer.group_send)(
-            group_name, broadcast_event(message)
+        call_from_thread(
+            self, self.channel_layer.group_send, group_name, broadcast_event(message)
         )
 
     def broadcast_to_all(self, message: dict[str, Any]) -> None:

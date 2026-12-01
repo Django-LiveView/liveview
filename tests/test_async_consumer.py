@@ -1,5 +1,8 @@
 """Tests for AsyncLiveViewConsumer and the consumer selection of the routing."""
 
+import threading
+import time
+
 import pytest
 from channels.layers import get_channel_layer
 from channels.routing import URLRouter
@@ -187,3 +190,55 @@ def test_async_consumer_setting_selects_async_consumer(settings):
 
     # Then
     assert consumer is AsyncLiveViewConsumer
+
+
+async def test_async_consumer_delivers_direct_sends_from_a_thread_at_once(
+    make_async_communicator,
+):
+    # Given
+    @liveview_handler("notify_from_thread")
+    def notify_from_thread(consumer, content):
+        def worker():
+            time.sleep(0.05)
+            send(consumer, {"html": "from a thread"})
+
+        threading.Thread(target=worker).start()
+
+    client = make_async_communicator()
+    await client.connect()
+
+    # When
+    await client.send_json_to({"function": "notify_from_thread"})
+    start = time.perf_counter()
+    message = await client.receive_json_from(timeout=3)
+    elapsed = time.perf_counter() - start
+
+    # Then
+    assert message == {"html": "from a thread"}
+    assert elapsed < 1
+    await client.disconnect()
+
+
+async def test_async_consumer_broadcasts_from_a_thread(make_async_communicator):
+    # Given
+    @liveview_handler("broadcast_from_thread")
+    def broadcast_from_thread(consumer, content):
+        def worker():
+            time.sleep(0.05)
+            send(consumer, {"html": "everyone"}, broadcast=True)
+
+        threading.Thread(target=worker).start()
+
+    sender = make_async_communicator(room="room-a")
+    listener = make_async_communicator(room="room-b")
+    await sender.connect()
+    await listener.connect()
+
+    # When
+    await sender.send_json_to({"function": "broadcast_from_thread"})
+
+    # Then
+    assert await listener.receive_json_from(timeout=1) == {"html": "everyone"}
+    assert await sender.receive_json_from(timeout=1) == {"html": "everyone"}
+    await sender.disconnect()
+    await listener.disconnect()

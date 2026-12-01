@@ -1,6 +1,8 @@
+import asyncio
 import inspect
 import json
 import logging
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from asgiref.sync import async_to_sync
@@ -57,6 +59,27 @@ def get_broadcast_group() -> str | None:
     return getattr(settings, "LIVEVIEW_BROADCAST_GROUP", BROADCAST_GROUP)
 
 
+def call_from_thread(
+    consumer: Any, func: Callable[..., Coroutine[Any, Any, Any]], *args: Any
+) -> Any:
+    """
+    Run a coroutine function of an async consumer from synchronous code.
+
+    Handlers run in a worker thread, and they may start their own threads (for
+    example, to remove a notification after a few seconds). The coroutine must
+    run on the event loop that owns the connection: run elsewhere, the message
+    is queued without waking that loop and arrives late or never.
+    """
+    loop = getattr(consumer, "liveview_loop", None)
+    if loop is not None and loop.is_running():
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            # A thread without a running loop: hand the work to the connection
+            return asyncio.run_coroutine_threadsafe(func(*args), loop).result()
+    return async_to_sync(func)(*args)
+
+
 def broadcast_event(data: dict[str, Any]) -> dict[str, Any]:
     """
     Channel layer event delivered to every consumer of a group.
@@ -81,8 +104,8 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         if consumer is None:
             raise ValueError("Consumer cannot be None when not broadcasting.")
         if inspect.iscoroutinefunction(consumer.send_json):
-            # Async consumers run handlers in a worker thread
-            async_to_sync(consumer.send_json)(data)
+            # Async consumers: handlers and their threads are not on the loop
+            call_from_thread(consumer, consumer.send_json, data)
         else:
             consumer.send_json(data)
         return
