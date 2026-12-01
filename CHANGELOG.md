@@ -5,6 +5,12 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.2] - 2026-12-01
+
+### Fixed
+- `AsyncLiveViewConsumer`: messages sent from a thread started by a handler (for example, a notification removed after a few seconds) were queued on another event loop and reached the browser late, sometimes several seconds later, or only when something else woke the connection up. The consumer now remembers its event loop and `send()`, `send_to_group()` and `broadcast_to_all()` run there from any thread
+- `call_from_thread(consumer, func, *args)` in `liveview.connections` runs a coroutine function of an async consumer from synchronous code
+
 ## [2.6.1] - 2026-12-01
 
 ### Fixed
