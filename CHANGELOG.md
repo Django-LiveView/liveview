@@ -5,6 +5,31 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-01
+
+Scaling release, based on load tests of Django Channels from 500 to 10,000 concurrent WebSockets (https://git.andros.dev/andros/django-channels-scaling-lab).
+
+### Added
+- `AsyncLiveViewConsumer`: asynchronous consumer with the same handler API. Handlers stay synchronous (they can use the ORM) and run in a worker thread, while replies and broadcasts are delivered on the event loop. In the load tests, a broadcast to 5,000 clients went from 1,027 ms to 245 ms (median) and used a third less CPU per message. Enable it with `LIVEVIEW_ASYNC_CONSUMER = True` or `get_liveview_path(consumer=AsyncLiveViewConsumer)`
+- `LIVEVIEW_BROADCAST_GROUP` setting to rename the group every connection joins, or `None` to disable it (saves a `group_add` and a `group_discard` per connection when you never broadcast to everyone)
+- `get_liveview_path()` accepts a `consumer` argument
+- `window.webSocketConfig.reconnectInterval` and `reconnectMaxDelay` to tune the reconnection backoff
+- The client reconnects immediately when the network comes back or the tab becomes visible again
+- `getRoom()` exported by the client
+- Options set in `window.webSocketConfig` before the script loads are merged with the defaults (before, defining the object replaced them, so setting one option dropped the default host and protocol)
+
+### Changed
+- Broadcasts are serialized once when sent, instead of once per receiving consumer. The channel layer event is now `{"type": "broadcast_message", "text": "<json>"}`; events built by hand with a `"message"` dict are still accepted
+- Reconnection delays use exponential backoff with full jitter, so the clients dropped by a deploy or a restart no longer come back all at the same moment
+- The client never gives up reconnecting (before, it stopped after 5 attempts and asked to reload the page); the delay grows up to 30 seconds and stays there
+- The reconnection backoff only resets after the connection has been open for 5 seconds, so a server that accepts and drops connections does not cause an instant retry loop
+- The room is stored in `sessionStorage`, so every tab gets its own room. It is still copied to `localStorage` for code that reads it from there, but that copy is deprecated: use `getRoom()` or `sessionStorage`
+- camelCase to snake_case key conversion uses precompiled regular expressions and a cache
+
+### Fixed
+- The client stopped reconnecting after the first failed attempt: a second connection loss found the reconnection flag still set and never scheduled another try, leaving the page disconnected until reloaded
+- An exception in a handler closed the WebSocket (code 1011) and forced the client to reconnect. The client still receives the error message, and the connection now stays open
+
 ## [2.5.0] - 2026-10-06
 
 ### Added
