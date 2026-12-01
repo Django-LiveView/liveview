@@ -5,6 +5,12 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.1] - 2026-12-01
+
+### Fixed
+- A client that closes the tab or navigates away while its message is being handled is no longer logged as a handler error with a traceback (seen in production after 2.6.0: `uvicorn.protocols.utils.ClientDisconnected` / `websockets.exceptions.ConnectionClosedOK`). The reply has nobody to go to, so it is logged at `debug` level, and the registry no longer tries to send the error message through the closed socket
+- `is_client_disconnected(error)` in `liveview.connections` tells these errors apart, checking the whole exception chain and without depending on the ASGI server
+
 ## [2.6.0] - 2026-12-01
 
 Scaling release, based on load tests of Django Channels from 500 to 10,000 concurrent WebSockets (https://git.andros.dev/andros/django-channels-scaling-lab).
