@@ -3188,19 +3188,26 @@
     const nameStyleHideNoConnection = "no-connection--hide";
     const nameStyleShowNoConnection = "no-connection--show";
 
-    // Global configuration - can be modified from other files
-    window.webSocketConfig = window.webSocketConfig || {
+    // Global configuration - can be modified from other files. Options defined
+    // before this script loads are merged with the defaults, so setting only some
+    // of them (e.g. reconnectInterval) keeps the default host and protocol.
+    window.webSocketConfig = Object.assign({
       host: location.host,
       protocol: 'https:' == document.location.protocol ? 'wss' : 'ws'
-    };
+    }, window.webSocketConfig || {});
 
-    // Reconnection configuration
-    const RECONNECT_INTERVAL = 3000; // 3 seconds
-    const MAX_RECONNECT_ATTEMPTS = 5;
+    // Reconnection configuration (overridable from window.webSocketConfig)
+    const RECONNECT_INTERVAL = 3000; // Base delay: 3 seconds
+    const RECONNECT_MAX_DELAY = 30000; // Never wait more than 30 seconds
+    const RECONNECT_MIN_DELAY = 250; // Avoid tight loops when the random delay is ~0
     const RECONNECT_BACKOFF_MULTIPLIER = 1.5;
+    // The backoff only resets after the connection has been open this long, so a
+    // server that accepts and drops connections does not get an instant retry loop
+    const STABLE_CONNECTION_MS = 5000;
 
     let reconnectAttempts = 0;
     let reconnectTimeout = null;
+    let stableConnectionTimeout = null;
     let isReconnecting = false;
     let isConnecting = false; // Prevent multiple simultaneous connections
 
@@ -3237,15 +3244,27 @@
     }
 
     /**
-     * Save the current room to localStorage if not already set
+     * Room of this tab
+     * Stored in sessionStorage, which is per tab: two tabs of the same browser get
+     * different rooms (localStorage, used before, was shared by every tab).
+     * @return {string|null} The room ID, or null if not created yet
+     */
+    function getRoom() {
+        return sessionStorage.getItem('room');
+    }
+
+    /**
+     * Save the current room to sessionStorage if not already set
      * If no room is defined in HTML data-room attribute, generates a random UUID
      * @return {string} The room ID
      */
     function saveRoomToLocalStorage() {
-        let room = localStorage.getItem('room');
+        let room = getRoom();
 
-        // If room already exists in localStorage, use it
+        // If this tab already has a room, use it
         if (room !== null && room.trim() !== '') {
+            // Deprecated: kept in localStorage for code that still reads it there
+            localStorage.setItem('room', room);
             return room;
         }
 
@@ -3268,7 +3287,9 @@
             }
         }
 
-        // Save to localStorage for persistence
+        // Persist for this tab (survives reloads, not shared with other tabs)
+        sessionStorage.setItem('room', room);
+        // Deprecated: kept in localStorage for code that still reads it there
         localStorage.setItem('room', room);
 
         return room;
@@ -3297,22 +3318,25 @@
     }
 
     /**
-     * Calculate reconnection delay with exponential backoff
-     * @param {number} attempt - Current attempt number
+     * Calculate reconnection delay: exponential backoff with full jitter
+     * Without jitter, every client cut by a deploy or a restart would come back at
+     * the very same moments (3 s, 4.5 s, 6.75 s...) and hit the server together.
+     * A random delay between 0 and the backoff ceiling spreads them over time.
+     * @param {number} attempt - Current attempt number (0 for the first one)
      * @return {number} Delay in milliseconds
      */
     function getReconnectDelay(attempt) {
-      return Math.min(RECONNECT_INTERVAL * Math.pow(RECONNECT_BACKOFF_MULTIPLIER, attempt), 30000);
+      const base = window.webSocketConfig.reconnectInterval || RECONNECT_INTERVAL;
+      const max = window.webSocketConfig.reconnectMaxDelay || RECONNECT_MAX_DELAY;
+      const ceiling = Math.min(base * Math.pow(RECONNECT_BACKOFF_MULTIPLIER, attempt), max);
+      return Math.max(RECONNECT_MIN_DELAY, Math.random() * ceiling);
     }
 
     /**
-     * Reset reconnection state
+     * Cancel a scheduled reconnection
      * @return {void}
      */
-    function resetReconnectState() {
-      reconnectAttempts = 0;
-      isReconnecting = false;
-      isConnecting = false;
+    function clearReconnectTimeout() {
       if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
@@ -3346,7 +3370,7 @@
         // Add language
         data.lang = document.querySelector("html").getAttribute("lang");
         // Add room
-        data.room = localStorage.getItem("room");
+        data.room = getRoom();
         // Send
         webSocket.send(JSON.stringify(data));
         console.debug("Data sent to WebSocket server:", data);
@@ -3376,7 +3400,7 @@
       isConnecting = true;
       console.log("Connecting to WebSockets server...");
 
-      // Ensure room is saved to localStorage before connecting (generates UUID if needed)
+      // Ensure the room of this tab is saved before connecting (generates UUID if needed)
       const room = saveRoomToLocalStorage();
 
       // Build URL after ensuring room is saved
@@ -3443,14 +3467,13 @@
     }
 
     /**
-     * Attempt to reconnect to WebSockets server with exponential backoff
+     * Attempt to reconnect to WebSockets server with exponential backoff and jitter
+     * It never gives up: the delay grows up to RECONNECT_MAX_DELAY and stays there,
+     * so a long outage or deploy does not leave the page disconnected for good.
      * @return {void}
      */
     function attemptReconnect() {
-      if (isReconnecting || isConnecting || reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-          console.error("Maximum reconnection attempts reached. Please refresh the page.");
-        }
+      if (isReconnecting || isConnecting) {
         return;
       }
 
@@ -3458,20 +3481,36 @@
       reconnectAttempts++;
 
       const delay = getReconnectDelay(reconnectAttempts - 1);
-      console.log(`Attempting to reconnect (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}) in ${delay}ms...`);
+      console.log(`Attempting to reconnect (attempt ${reconnectAttempts}) in ${Math.round(delay)}ms...`);
 
       reconnectTimeout = setTimeout(() => {
+        reconnectTimeout = null;
+        // The attempt starts now: a new failure must be able to schedule the next one
+        isReconnecting = false;
         try {
           connect();
         } catch (error) {
           console.error("Reconnection failed:", error);
-          isReconnecting = false;
-          // Try again if we haven't reached max attempts
-          if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-            attemptReconnect();
-          }
+          attemptReconnect();
         }
       }, delay);
+    }
+
+    /**
+     * Reconnect right away (network back online, tab visible again)
+     * @return {void}
+     */
+    function reconnectNow() {
+      if (window.myWebSocket && window.myWebSocket.readyState === WebSocket.OPEN) {
+        hideNoConnectionModal();
+        return;
+      }
+      if (isConnecting) {
+        return;
+      }
+      clearReconnectTimeout();
+      isReconnecting = false;
+      connect();
     }
 
     /*
@@ -3513,7 +3552,17 @@
       });
 
       webSocket.addEventListener("open", () => {
-        resetReconnectState();
+        isReconnecting = false;
+        isConnecting = false;
+        clearReconnectTimeout();
+        // Reset the backoff only once the connection proves to be stable
+        if (stableConnectionTimeout) {
+          clearTimeout(stableConnectionTimeout);
+        }
+        stableConnectionTimeout = setTimeout(() => {
+          reconnectAttempts = 0;
+          stableConnectionTimeout = null;
+        }, STABLE_CONNECTION_MS);
         hideNoConnectionModal();
         isWebSocketReady = true;
         console.log("Connected to WebSockets server");
@@ -3524,6 +3573,10 @@
 
       function handleConnectionLoss() {
         isWebSocketReady = false;
+        if (stableConnectionTimeout) {
+          clearTimeout(stableConnectionTimeout);
+          stableConnectionTimeout = null;
+        }
         showNoConnectionModal();
         console.log("Connection lost with WebSockets server");
         attemptReconnect();
@@ -3557,10 +3610,15 @@
 
         window.addEventListener('online', () => {
           console.log("Network came back online");
-          if (window.myWebSocket && window.myWebSocket.readyState !== WebSocket.OPEN) {
-            attemptReconnect();
-          } else {
-            hideNoConnectionModal();
+          reconnectNow();
+        });
+
+        // A tab in the background may have been throttled or suspended: when the
+        // user comes back, reconnect immediately instead of waiting for the backoff
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && !isWebSocketReady) {
+            console.log("Tab visible again, reconnecting");
+            reconnectNow();
           }
         });
 
