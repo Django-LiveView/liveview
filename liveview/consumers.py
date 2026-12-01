@@ -14,6 +14,7 @@ from liveview.connections import (
     BROADCAST_GROUP,
     broadcast_event,
     get_broadcast_group,
+    is_client_disconnected,
     send,
 )
 from liveview.decorators import liveview_registry
@@ -60,6 +61,17 @@ def unknown_function_message(function_name: Any) -> dict[str, Any]:
         "error": f"Unknown function: {function_name}",
         "available_functions": liveview_registry.list_functions(),
     }
+
+
+def log_handler_failure(function_name: Any, error: Exception) -> None:
+    """Log a failed handler; a client that already left is not an error."""
+    if is_client_disconnected(error):
+        logger.debug(
+            "LiveView handler '%s' could not reply: the client disconnected",
+            function_name,
+        )
+    else:
+        logger.exception("LiveView handler '%s' failed", function_name)
 
 
 def broadcast_disabled_error() -> RuntimeError:
@@ -119,10 +131,10 @@ class LiveViewConsumer(JsonWebsocketConsumer):  # type: ignore[misc]
         if handler:
             try:
                 handler(self, content)
-            except Exception:
+            except Exception as error:  # noqa: BLE001 - any handler error
                 # The client already got the error from the registry. Keep the
                 # connection open: closing it would force a reconnection.
-                logger.exception("LiveView handler '%s' failed", function_name)
+                log_handler_failure(function_name, error)
         else:
             send(self, unknown_function_message(function_name))
             logger.warning("Unknown LiveView function called: %s", function_name)
@@ -202,8 +214,8 @@ class AsyncLiveViewConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
         if handler:
             try:
                 await database_sync_to_async(handler)(self, content)
-            except Exception:
-                logger.exception("LiveView handler '%s' failed", function_name)
+            except Exception as error:  # noqa: BLE001 - any handler error
+                log_handler_failure(function_name, error)
         else:
             await self.send_json(unknown_function_message(function_name))
             logger.warning("Unknown LiveView function called: %s", function_name)

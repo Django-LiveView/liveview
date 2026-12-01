@@ -13,6 +13,39 @@ logger = logging.getLogger(__name__)
 BROADCAST_GROUP = "broadcast"
 
 
+# Exceptions raised when sending to a client that already closed the socket.
+# Matched by name, so the package does not depend on uvicorn or websockets:
+# uvicorn.protocols.utils.ClientDisconnected, websockets.exceptions.ConnectionClosed*
+_DISCONNECT_NAMES = frozenset(
+    {
+        "ClientDisconnected",
+        "ConnectionClosed",
+        "ConnectionClosedOK",
+        "ConnectionClosedError",
+    }
+)
+
+
+def is_client_disconnected(error: BaseException) -> bool:
+    """
+    True if the error means the client left (closed tab, navigated away).
+
+    It happens when a reply is sent after the browser closed the socket: there
+    is nobody left to answer, so it is not an application error. The whole
+    exception chain is checked, because servers wrap the original error.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, (BrokenPipeError, ConnectionResetError)):
+            return True
+        if any(cls.__name__ in _DISCONNECT_NAMES for cls in type(current).__mro__):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 def get_broadcast_group() -> str | None:
     """
     Return the group every consumer joins to receive broadcasts.

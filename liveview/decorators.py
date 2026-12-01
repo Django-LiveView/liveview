@@ -7,7 +7,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, TypeVar, cast
 
-from liveview.connections import send
+from liveview.connections import is_client_disconnected, send
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +38,21 @@ class LiveviewHandlerRegistry:
                 try:
                     return func(consumer, content, *args, **kwargs)
                 except Exception as e:
+                    if is_client_disconnected(e):
+                        # The client left: there is nobody to report the error to
+                        raise
                     logger.error(f"Error in handler '{function_name}': {e}")
-                    send(
-                        consumer,
-                        {
-                            "error": f"Handler error: {e!s}",
-                            "function": function_name,
-                        },
-                    )
+                    try:
+                        send(
+                            consumer,
+                            {
+                                "error": f"Handler error: {e!s}",
+                                "function": function_name,
+                            },
+                        )
+                    except Exception as send_error:
+                        if not is_client_disconnected(send_error):
+                            raise
                     raise
 
             self._handlers[function_name] = wrapper
