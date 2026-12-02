@@ -108,7 +108,7 @@ Add the required HTML attributes and JavaScript:
 ```
 
 **Important attributes:**
-- `data-room` on `<html>`: identifier of the WebSocket room. `{% liveview_room_uuid %}` generates a random one, so rooms cannot be guessed (avoid predictable values such as user ids: anyone who knows a room name can connect to it). The browser keeps the first room it receives in `localStorage` and reuses it.
+- `data-room` on `<html>`: identifier of the WebSocket room. `{% liveview_room_uuid %}` generates a random one, so rooms cannot be guessed (avoid predictable values such as user ids: anyone who knows a room name can connect to it). Each tab keeps the first room it receives (in `sessionStorage`) and reuses it until the tab is closed. If your HTML is cached (nginx, a CDN), leave `data-room` out: every visitor of a cached page would get the same room. Without it, the client generates a random one per tab.
 - `data-controller="page"` on `<body>`: activates the Stimulus controller
 
 ## Step 5: Create Your First LiveView Component

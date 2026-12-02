@@ -22,6 +22,10 @@ def liveview_room_uuid():
     WebSocket room identifier. This ensures each page load gets a unique
     room ID, preventing room enumeration attacks.
 
+    Do not use it in pages served from a cache (nginx, a CDN): every visitor
+    of the cached page would share its room. Leave data-room out instead and
+    the client generates a random room per tab.
+
     Example:
         {% load liveview %}
         <html lang="en" data-room="{% liveview_room_uuid %}">

@@ -71,13 +71,24 @@ def call_from_thread(
     is queued without waking that loop and arrives late or never.
     """
     loop = getattr(consumer, "liveview_loop", None)
-    if loop is not None and loop.is_running():
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            # A thread without a running loop: hand the work to the connection
-            return asyncio.run_coroutine_threadsafe(func(*args), loop).result()
+    if loop is not None and loop.is_running() and not _has_running_loop():
+        # A thread without a running loop: hand the work to the connection
+        return asyncio.run_coroutine_threadsafe(func(*args), loop).result()
     return async_to_sync(func)(*args)
+
+
+def _has_running_loop() -> bool:
+    """
+    True if the current thread runs an event loop.
+
+    Checked outside the caller's except block: otherwise every error raised by
+    the coroutine would carry a misleading "no running event loop" context.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
 
 
 def broadcast_event(data: dict[str, Any]) -> dict[str, Any]:
@@ -99,15 +110,26 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         data: A dictionary containing the message data to be sent.
         broadcast: If True, sends the message to all connected clients;
             otherwise, sends it to the specified consumer.
+
+    A message for a client that already closed the socket is dropped and
+    logged at debug level. It is common in threads started by a handler (for
+    example, a notification removed after a few seconds): the visitor may have
+    left in the meantime, and an uncaught error would end the thread with a
+    traceback.
     """
     if not broadcast:
         if consumer is None:
             raise ValueError("Consumer cannot be None when not broadcasting.")
-        if inspect.iscoroutinefunction(consumer.send_json):
-            # Async consumers: handlers and their threads are not on the loop
-            call_from_thread(consumer, consumer.send_json, data)
-        else:
-            consumer.send_json(data)
+        try:
+            if inspect.iscoroutinefunction(consumer.send_json):
+                # Async consumers: handlers and their threads are not on the loop
+                call_from_thread(consumer, consumer.send_json, data)
+            else:
+                consumer.send_json(data)
+        except Exception as error:
+            if not is_client_disconnected(error):
+                raise
+            logger.debug("Message not delivered: the client disconnected")
         return
 
     # Use the consumer method if available
