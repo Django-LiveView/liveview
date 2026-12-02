@@ -11,7 +11,7 @@ from pathlib import Path
 from setuptools import setup
 
 # Read the version from pyproject.toml or define it here
-__version__ = "2.6.2"
+__version__ = "2.6.3"
 
 setup(
     name="django-liveview",

@@ -5,6 +5,15 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.3] - 2026-12-02
+
+### Fixed
+- `send()` to a client that already closed the socket no longer raises: the message is dropped and logged at `debug` level. A thread started by a handler (for example, a notification removed after a few seconds) used to end with `Exception in thread` and a traceback when the visitor had left in the meantime
+- Errors raised by a coroutine run through `call_from_thread()` no longer carry a misleading `RuntimeError: no running event loop` in their traceback
+
+### Documentation
+- `data-room` and `{% liveview_room_uuid %}`: pages served from a cache (nginx, a CDN) should leave `data-room` out, or every visitor of the cached page shares one room. The client then generates a random room per tab. The quickstart also said the room was kept in `localStorage`; since 2.6.0 it is kept per tab in `sessionStorage`
+
 ## [2.6.2] - 2026-12-01
 
 ### Fixed
