@@ -42,6 +42,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Experimental transport without Channels (liveview.realtime). Needs Python 3.12+
+# and Django 6.1+, so it is optional while LiveView supports older versions.
+realtime = [
+    "django-asgi-realtime @ git+https://github.com/tanrax/django-asgi-realtime.git",
+]
 dev = [
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",

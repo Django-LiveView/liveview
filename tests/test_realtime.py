@@ -1,4 +1,4 @@
-"""Experimental transport: LiveView on django-realtime, without Channels."""
+"""Experimental transport: LiveView on django-asgi-realtime, without Channels."""
 
 import asyncio
 import os
@@ -10,14 +10,16 @@ from pathlib import Path
 
 import pytest
 from django.test import override_settings
-from django_realtime.handler import RealtimeASGIHandler
-from django_realtime.testing import WebSocketTestSession
+from django_asgi_realtime.handler import RealtimeASGIHandler
+from django_asgi_realtime.testing import WebSocketTestSession
 
 from liveview import liveview_registry, send
 from liveview.realtime import broadcast, send_to_room, send_to_user
 
 ROOT = Path(__file__).resolve().parent.parent
-MEMORY = {"default": {"BACKEND": "django_realtime.pubsub.backends.memory.MemoryPubSub"}}
+MEMORY = {
+    "default": {"BACKEND": "django_asgi_realtime.pubsub.backends.memory.MemoryPubSub"}
+}
 
 
 @pytest.fixture
@@ -206,7 +208,7 @@ async def test_a_separate_worker_process_can_send(tmp_path):
     pubsub_file = str(tmp_path / "pubsub.sqlite3")
     sqlite = {
         "default": {
-            "BACKEND": "django_realtime.pubsub.backends.sqlite.SQLitePubSub",
+            "BACKEND": "django_asgi_realtime.pubsub.backends.sqlite.SQLitePubSub",
             "LOCATION": pubsub_file,
         }
     }

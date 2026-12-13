@@ -1,21 +1,23 @@
 """
-Experimental: Django LiveView on django-realtime, without Channels.
+Experimental: Django LiveView on django-asgi-realtime, without Channels.
 
 The handler API does not change (``send()``, ``consumer.scope["user"]``,
 ``broadcast_to_all``...). What changes underneath:
 
-- The websocket is served by django-realtime (a view in urls.py, Django's
+- The websocket is served by django-asgi-realtime (a view in urls.py, Django's
   middleware, sessions and authentication).
-- LiveView groups become pub/sub topics (django-realtime's PUBSUB setting):
+- LiveView groups become pub/sub topics (django-asgi-realtime's PUBSUB setting):
   a broadcast is encoded once per process instead of going through the
   Channels layer once per consumer.
 - Sending from background code (threads started by a handler, task workers,
   management commands) works without a channel layer: see ``broadcast()``,
   ``send_to_room()`` and ``send_to_user()``.
 
+Install with ``pip install "django-liveview[realtime]"``.
+
 Settings::
 
-    INSTALLED_APPS = ["django_realtime", ..., "liveview"]
+    INSTALLED_APPS = ["django_asgi_realtime", ..., "liveview"]
     PUBSUB = {"default": {...}}          # Redis, PostgreSQL or SQLite across processes
     LIVEVIEW_TRANSPORT = "realtime"     # send(None, ..., broadcast=True) uses PUBSUB
 
@@ -33,8 +35,8 @@ from typing import Any
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.urls import URLPattern, path
-from django_realtime.consumers import WebSocketConsumer
-from django_realtime.pubsub import apublish, publish
+from django_asgi_realtime.consumers import WebSocketConsumer
+from django_asgi_realtime.pubsub import apublish, publish
 
 from liveview.connections import BROADCAST_GROUP
 from liveview.consumers import (
@@ -129,9 +131,9 @@ def send_to_user(user: Any, data: dict[str, Any]) -> None:
 
 class RealtimeLiveViewConsumer(WebSocketConsumer):
     """
-    The LiveView consumer on django-realtime. Handlers are the same ones
+    The LiveView consumer on django-asgi-realtime. Handlers are the same ones
     registered with ``@liveview_handler`` and keep running synchronously, in
-    django-realtime's bounded pool of threads, so they can use the ORM.
+    django-asgi-realtime's bounded pool of threads, so they can use the ORM.
     """
 
     decode_json = True
