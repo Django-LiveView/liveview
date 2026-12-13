@@ -137,6 +137,14 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         consumer.broadcast_to_all(data)
         return
 
+    if getattr(settings, "LIVEVIEW_TRANSPORT", "channels") == "realtime":
+        # Experimental django-realtime transport: works from any thread or
+        # process without a channel layer (see liveview.realtime).
+        from liveview.realtime import broadcast as realtime_broadcast
+
+        realtime_broadcast(data)
+        return
+
     # Fallback: send directly through the channel layer
     group = getattr(consumer, "broadcast_group", get_broadcast_group())
     try:
