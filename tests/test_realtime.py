@@ -1,6 +1,7 @@
 """Experimental transport: LiveView on django-asgi-realtime, without Channels."""
 
 import asyncio
+import logging
 import os
 import subprocess
 import sys
@@ -12,8 +13,10 @@ import pytest
 from django.test import override_settings
 from django_asgi_realtime.handler import RealtimeASGIHandler
 from django_asgi_realtime.testing import WebSocketTestSession
+from django_asgi_realtime.websocket import CloseCode, WebSocketDisconnect
 
 from liveview import liveview_registry, send
+from liveview.connections import is_client_disconnected
 from liveview.realtime import broadcast, send_to_room, send_to_user
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -248,3 +251,28 @@ async def test_a_separate_worker_process_can_send(tmp_path):
     # Then
     assert completed.returncode == 0, completed.stderr.decode()
     assert received == [{"html": "to everyone"}, {"html": "order 7 shipped"}]
+
+
+def test_a_realtime_disconnect_is_a_departed_client():
+    # Given: what django-asgi-realtime raises when sending to a closed socket.
+    error = WebSocketDisconnect(CloseCode.GOING_AWAY)
+
+    # When / Then
+    assert is_client_disconnected(error)
+
+
+async def test_send_to_a_realtime_client_that_left_is_dropped(caplog):
+    # Given: a connection whose socket the client already closed.
+    class DepartedConsumer:
+        liveview_loop = asyncio.get_running_loop()
+
+        async def send_json(self, data):
+            raise WebSocketDisconnect(CloseCode.GOING_AWAY)
+
+    caplog.set_level(logging.DEBUG, logger="liveview")
+
+    # When: a handler thread replies.
+    await asyncio.to_thread(send, DepartedConsumer(), {"html": "too late"})
+
+    # Then: dropped and logged at debug level, not raised.
+    assert [r.levelname for r in caplog.records] == ["DEBUG"]

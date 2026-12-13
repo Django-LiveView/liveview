@@ -17,12 +17,14 @@ BROADCAST_GROUP = "broadcast"
 # Exceptions raised when sending to a client that already closed the socket.
 # Matched by name, so the package does not depend on uvicorn or websockets:
 # uvicorn.protocols.utils.ClientDisconnected, websockets.exceptions.ConnectionClosed*
+# and django_asgi_realtime.websocket.WebSocketDisconnect
 _DISCONNECT_NAMES = frozenset(
     {
         "ClientDisconnected",
         "ConnectionClosed",
         "ConnectionClosedOK",
         "ConnectionClosedError",
+        "WebSocketDisconnect",
     }
 )
 
