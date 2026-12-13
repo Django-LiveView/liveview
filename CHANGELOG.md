@@ -5,6 +5,20 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0rc1] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview==3.0.0rc1"` (a plain `pip install django-liveview`
+keeps installing 2.x).
+
+### Added
+- Experimental transport on [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), without Channels: `liveview.realtime`. Optional extra `realtime` (`pip install "django-liveview[realtime]==3.0.0rc1"`), which needs Python 3.12+ and Django 6.1+
+- `RealtimeLiveViewConsumer`: served from `urls.py` with `liveview_path()`, through Django's middleware, session and authentication. Handlers do not change and keep running synchronously. LiveView groups (room, broadcast and a new per-user group) become pub/sub topics, so a broadcast is encoded once per process instead of once per consumer
+- `broadcast()`, `send_to_room()` and `send_to_user()` (and their async versions) send from any thread or process: threads started by a handler, task workers and management commands, with no channel layer
+
+### Changed
+- With `LIVEVIEW_TRANSPORT = "realtime"`, `send(None, data, broadcast=True)` publishes through django-asgi-realtime instead of the Channels layer. Without the setting nothing changes
+
 ## [2.6.3] - 2026-12-02
 
 ### Fixed
