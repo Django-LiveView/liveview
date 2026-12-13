@@ -11,7 +11,7 @@ This guide will help you set up Django LiveView in a new or existing Django proj
 ## Step 1: Installation
 
 ```bash
-pip install django-liveview daphne
+pip install "django-liveview<3" daphne
 ```
 
 `channels` and `channels-redis` are installed as dependencies of `django-liveview`.
