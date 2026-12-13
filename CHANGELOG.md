@@ -5,7 +5,10 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0rc3] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview[realtime]==3.0.0rc3"`.
 
 ### Fixed
 - `liveview.realtime`: a reply sent after the client closed the socket (django-asgi-realtime's `WebSocketDisconnect`) is dropped and logged at `debug` level, as with Uvicorn and websockets, instead of logging the handler as failed with a traceback
