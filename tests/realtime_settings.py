@@ -2,7 +2,7 @@
 
 import os
 
-from tests.settings import *
+from tests.realtime_only_settings import *
 
 PUBSUB = {
     "default": {
@@ -10,4 +10,3 @@ PUBSUB = {
         "LOCATION": os.environ["LIVEVIEW_TEST_PUBSUB_FILE"],
     }
 }
-LIVEVIEW_TRANSPORT = "realtime"

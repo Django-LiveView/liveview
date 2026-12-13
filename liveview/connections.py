@@ -6,7 +6,6 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from asgiref.sync import async_to_sync
-from channels.layers import get_channel_layer
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -152,6 +151,9 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
             raise RuntimeError(
                 "The broadcast group is disabled (LIVEVIEW_BROADCAST_GROUP = None)."
             )
+        # Imported here: Channels is optional (the channels extra)
+        from channels.layers import get_channel_layer
+
         channel_layer = get_channel_layer()
         if channel_layer is None:
             raise RuntimeError("No channel layer configured (CHANNEL_LAYERS).")

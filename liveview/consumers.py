@@ -1,85 +1,58 @@
+"""
+LiveView consumers on Django Channels (the default transport).
+
+Needs the optional Channels dependencies: pip install "django-liveview[channels]".
+The django-asgi-realtime transport (liveview.realtime) does not use this module.
+"""
+
 import asyncio
 import logging
-import re
-from functools import lru_cache
 from typing import Any
 
 from asgiref.sync import async_to_sync
-from channels.db import database_sync_to_async
-from channels.generic.websocket import (
-    AsyncJsonWebsocketConsumer,
-    JsonWebsocketConsumer,
-)
+
+try:
+    from channels.db import database_sync_to_async
+    from channels.generic.websocket import (
+        AsyncJsonWebsocketConsumer,
+        JsonWebsocketConsumer,
+    )
+except ImportError as error:  # pragma: no cover - depends on the installed extras
+    raise ImportError(
+        "The Channels transport needs Django Channels: "
+        'pip install "django-liveview[channels]". '
+        "Without Channels, use liveview.realtime (the realtime extra)."
+    ) from error
 
 from liveview.connections import (
     BROADCAST_GROUP,
     broadcast_event,
     call_from_thread,
-    get_broadcast_group,
-    is_client_disconnected,
     send,
 )
 from liveview.decorators import liveview_registry
+from liveview.protocol import (
+    broadcast_disabled_error,
+    camel_to_snake,
+    convert_keys_to_snake_case,
+    log_handler_failure,
+    resolve_broadcast_group,
+    unknown_function_message,
+)
+
+# Kept importable from here, where they lived before liveview.protocol.
+__all__ = [
+    "AsyncLiveViewConsumer",
+    "LiveViewConsumer",
+    "broadcast_disabled_error",
+    "camel_to_snake",
+    "convert_keys_to_snake_case",
+    "log_handler_failure",
+    "resolve_broadcast_group",
+    "unknown_function_message",
+]
 
 logger = logging.getLogger(__name__)
-
-_WORD_BOUNDARY = re.compile("(.)([A-Z][a-z]+)")
-_LOWER_TO_UPPER = re.compile("([a-z0-9])([A-Z])")
-
-
-@lru_cache(maxsize=1024)
-def camel_to_snake(name: str) -> str:
-    """Convert camelCase to snake_case"""
-    s1 = _WORD_BOUNDARY.sub(r"\1_\2", name)
-    return _LOWER_TO_UPPER.sub(r"\1_\2", s1).lower()
-
-
-def convert_keys_to_snake_case(obj: Any) -> Any:
-    """Recursively convert all keys in a dictionary from camelCase to snake_case"""
-    if isinstance(obj, dict):
-        return {
-            camel_to_snake(key): convert_keys_to_snake_case(value)
-            for key, value in obj.items()
-        }
-    if isinstance(obj, list):
-        return [convert_keys_to_snake_case(item) for item in obj]
-    return obj
-
-
-def resolve_broadcast_group(consumer_class: type[Any]) -> str | None:
-    """
-    Broadcast group of a consumer class.
-
-    A subclass that sets its own broadcast_group keeps it; otherwise the
-    LIVEVIEW_BROADCAST_GROUP setting decides (None disables the global group).
-    """
-    if consumer_class.broadcast_group != BROADCAST_GROUP:
-        return consumer_class.broadcast_group  # type: ignore[no-any-return]
-    return get_broadcast_group()
-
-
-def unknown_function_message(function_name: Any) -> dict[str, Any]:
-    return {
-        "error": f"Unknown function: {function_name}",
-        "available_functions": liveview_registry.list_functions(),
-    }
-
-
-def log_handler_failure(function_name: Any, error: Exception) -> None:
-    """Log a failed handler; a client that already left is not an error."""
-    if is_client_disconnected(error):
-        logger.debug(
-            "LiveView handler '%s' could not reply: the client disconnected",
-            function_name,
-        )
-    else:
-        logger.exception("LiveView handler '%s' failed", function_name)
-
-
-def broadcast_disabled_error() -> RuntimeError:
-    return RuntimeError(
-        "Broadcasting to all is disabled (LIVEVIEW_BROADCAST_GROUP = None)."
-    )
 
 
 class LiveViewConsumer(JsonWebsocketConsumer):  # type: ignore[misc]

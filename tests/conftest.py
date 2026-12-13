@@ -1,13 +1,14 @@
 """Shared fixtures for the Django LiveView test suite."""
 
 import pytest
-from channels.layers import channel_layers
-from channels.routing import URLRouter
-from channels.testing import WebsocketCommunicator
 
 from liveview import liveview_registry
 from liveview.decorators import LiveviewHandlerRegistry
-from liveview.routing import get_liveview_urlpatterns
+
+try:
+    from channels.layers import channel_layers
+except ImportError:  # only the realtime extra is installed
+    channel_layers = None
 
 
 class FakeConsumer:
@@ -45,6 +46,9 @@ def isolated_global_registry():
 @pytest.fixture(autouse=True)
 def fresh_channel_layer():
     """Start every test with an empty in-memory channel layer."""
+    if channel_layers is None:
+        yield
+        return
     channel_layers.backends.clear()
     yield
     channel_layers.backends.clear()
@@ -52,12 +56,18 @@ def fresh_channel_layer():
 
 @pytest.fixture
 def application():
+    from channels.routing import URLRouter
+
+    from liveview.routing import get_liveview_urlpatterns
+
     return URLRouter(get_liveview_urlpatterns())
 
 
 @pytest.fixture
 def make_communicator(application):
     """Factory of WebSocket communicators pointing to a room."""
+
+    from channels.testing import WebsocketCommunicator
 
     def factory(room="test-room"):
         return WebsocketCommunicator(application, f"/ws/liveview/{room}/")

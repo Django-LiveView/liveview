@@ -39,14 +39,14 @@ from django_asgi_realtime.consumers import WebSocketConsumer
 from django_asgi_realtime.pubsub import apublish, publish
 
 from liveview.connections import BROADCAST_GROUP
-from liveview.consumers import (
+from liveview.decorators import liveview_registry
+from liveview.protocol import (
     broadcast_disabled_error,
     convert_keys_to_snake_case,
     log_handler_failure,
     resolve_broadcast_group,
     unknown_function_message,
 )
-from liveview.decorators import liveview_registry
 
 logger = logging.getLogger(__name__)
 
