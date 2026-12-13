@@ -5,6 +5,17 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0rc2] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview[realtime]==3.0.0rc2"` (a plain `pip install django-liveview`
+keeps installing 2.x).
+
+### Changed
+- **Breaking:** Channels is no longer a required dependency. Pick a transport with an extra: `django-liveview[channels]` (Channels and channels-redis, what 2.x installed) or `django-liveview[realtime]` (django-asgi-realtime, no Channels at all)
+- `liveview`, `liveview.connections`, `liveview.decorators`, `liveview.realtime` and the template tags import without Channels installed. `liveview.consumers` and `liveview.routing` still need it, and say which extra to install when it is missing
+- Helpers shared by both transports (`camel_to_snake`, `convert_keys_to_snake_case`, `resolve_broadcast_group`...) moved to `liveview.protocol`. They are still importable from `liveview.consumers`
+
 ## [3.0.0rc1] - 2026-12-13
 
 Release candidate, not meant for production yet: install it explicitly with
