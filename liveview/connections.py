@@ -139,7 +139,7 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         return
 
     if getattr(settings, "LIVEVIEW_TRANSPORT", "channels") == "realtime":
-        # Experimental django-asgi-realtime transport: works from any thread or
+        # django-asgi-realtime transport: works from any thread or
         # process without a channel layer (see liveview.realtime).
         from liveview.realtime import broadcast as realtime_broadcast
 

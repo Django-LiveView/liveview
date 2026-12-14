@@ -1,5 +1,5 @@
 """
-Experimental: Django LiveView on django-asgi-realtime, without Channels.
+Django LiveView on django-asgi-realtime, without Channels.
 
 The handler API does not change (``send()``, ``consumer.scope["user"]``,
 ``broadcast_to_all``...). What changes underneath:

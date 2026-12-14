@@ -1,4 +1,4 @@
-"""Experimental transport: LiveView on django-asgi-realtime, without Channels."""
+"""Transport: LiveView on django-asgi-realtime, without Channels."""
 
 import asyncio
 import logging

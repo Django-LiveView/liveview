@@ -10,6 +10,11 @@ try:
 except ImportError:  # only the realtime extra is installed
     channel_layers = None
 
+try:
+    import django_asgi_realtime  # noqa: F401
+except ImportError:  # Python < 3.12, or only the channels extra is installed
+    collect_ignore = ["test_realtime.py", "test_without_channels.py"]
+
 
 class FakeConsumer:
     """Consumer double that records every message sent with send_json."""
