@@ -24,9 +24,20 @@ export default class extends Controller {
 		this.setupKeyboardMaps();
 	}
 
+	// Elements matching the selector, including the controller element itself
+	// (querySelectorAll only looks at descendants, so an attribute on
+	// <body data-controller="page"> would be ignored)
+	findElements(selector) {
+		const elements = Array.from(this.element.querySelectorAll(selector));
+		if (this.element.matches(selector)) {
+			elements.unshift(this.element);
+		}
+		return elements;
+	}
+
 	setupIntersectionObservers() {
 		// Find elements with intersection attributes
-		const intersectionElements = this.element.querySelectorAll(
+		const intersectionElements = this.findElements(
 			'[data-liveview-intersect-appear], [data-liveview-intersect-disappear]'
 		);
 
@@ -88,7 +99,7 @@ export default class extends Controller {
 
 	setupFocusForExistingElements() {
 		// Find elements that should have focus on load
-		const focusElements = this.element.querySelectorAll('[data-liveview-focus="true"]');
+		const focusElements = this.findElements('[data-liveview-focus="true"]');
 
 		if (focusElements.length > 0) {
 			// Focus the first element found (in case there are multiple)
@@ -105,7 +116,7 @@ export default class extends Controller {
 
 	setupInitForExistingElements() {
 		// Find elements that should execute init functions on load
-		const initElements = this.element.querySelectorAll('[data-liveview-init]');
+		const initElements = this.findElements('[data-liveview-init]');
 
 		if (initElements.length > 0) {
 			// Execute init function for each element found
@@ -124,7 +135,7 @@ export default class extends Controller {
 
 	setupKeyboardMaps() {
 		// Find elements with keyboard map attributes
-		const keyboardElements = this.element.querySelectorAll('[data-liveview-keyboard-map]');
+		const keyboardElements = this.findElements('[data-liveview-keyboard-map]');
 
 		if (keyboardElements.length > 0) {
 			keyboardElements.forEach(element => {
@@ -165,10 +176,11 @@ export default class extends Controller {
 	}
 
 	handleKeyboardEvent(event, keyMap, element) {
-		const keyString = this.normalizeKeyEvent(event);
+		// The first candidate that is mapped wins: "ctrl+shift+p" before "ctrl+p"
+		const keyString = this.keyEventCandidates(event).find((candidate) => keyMap[candidate]);
 
 		// Check if this key combination is mapped
-		if (keyMap[keyString]) {
+		if (keyString) {
 			event.preventDefault();
 			const functionName = keyMap[keyString];
 			console.debug(`Keyboard event triggered: ${keyString} -> ${functionName}`);
@@ -177,20 +189,55 @@ export default class extends Controller {
 	}
 
 	normalizeKeyEvent(event) {
+		return this.keyEventCandidates(event)[0];
+	}
+
+	keyEventCandidates(event) {
 		const modifiers = [];
 
 		// Collect modifiers in consistent order
 		if (event.ctrlKey) modifiers.push('ctrl');
 		if (event.altKey) modifiers.push('alt');
 		if (event.metaKey) modifiers.push('meta');
-		if (event.shiftKey && !this.isShiftableKey(event.key)) modifiers.push('shift');
 
-		const key = this.normalizeKey(event.key);
+		const join = (mods, key) => (mods.length > 0 ? mods.join('+') + '+' + key : key);
+		const key = this.normalizeKey(this.baseKey(event));
 
-		if (modifiers.length > 0) {
-			return modifiers.join('+') + '+' + key;
+		if (!event.shiftKey) {
+			return [join(modifiers, key)];
 		}
-		return key;
+
+		const withShift = [...modifiers, 'shift'];
+		const candidates = [
+			// "ctrl+shift+p", "shift+1"
+			join(withShift, key),
+			// The character typed: "shift+!", as in earlier versions
+			join(withShift, this.normalizeKey(event.key)),
+		];
+		// Shift + letter also matches the letter alone ("w" for shift+w), so
+		// maps written without shift keep working
+		if (/^[a-zA-Z0-9]$/.test(event.key)) {
+			candidates.push(join(modifiers, this.normalizeKey(event.key)));
+		}
+		return [...new Set(candidates)];
+	}
+
+	// Letter or digit of the physical key (KeyP -> "p", Digit1 -> "1"), or null
+	physicalKey(event) {
+		const match = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(event.code || '');
+		return match ? (match[1] || match[2]).toLowerCase() : null;
+	}
+
+	baseKey(event) {
+		// With a modifier, event.key may be another character (alt+f is "ƒ" on
+		// macOS, shift+1 is "!"): then use the physical key. Letters and digits
+		// keep event.key, so other layouts (AZERTY...) still match by character
+		const physical = this.physicalKey(event);
+		const modified = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
+		if (physical && modified && !/^[a-zA-Z0-9]$/.test(event.key)) {
+			return physical;
+		}
+		return event.key;
 	}
 
 	normalizeKey(key) {
@@ -211,12 +258,6 @@ export default class extends Controller {
 		};
 
 		return keyMap[key] || key.toLowerCase();
-	}
-
-	isShiftableKey(key) {
-		// Keys that change with shift don't need shift in the modifier list
-		// (letters become uppercase, numbers become symbols)
-		return key.length === 1 && /[a-zA-Z0-9]/.test(key);
 	}
 
 	executeInitFunction(element, functionName) {
@@ -472,7 +513,9 @@ export default class extends Controller {
 			"initTrigger",
 			"liveviewDebounce",
 			"liveviewKeyboardMap",
-			"keyboardMapInitialized"
+			"keyboardMapInitialized",
+			"intersectionObserved",
+			"intersectionThresholdUsed"
 		];
 
 		// Use the provided targetElement, or fallback to event.currentTarget or this.element

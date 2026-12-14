@@ -387,6 +387,10 @@ export function startEvents(webSocket = window.myWebSocket) {
       }
       moveScrollToAnchor(data);
       moveScrollToTop(data);
+
+      // Every message, for your own code. Listen on document instead of on
+      // window.myWebSocket, which is replaced on each reconnection
+      document.dispatchEvent(new CustomEvent("liveview:message", { detail: data }));
     } catch (error) {
       console.error("Error processing WebSocket message:", error);
     }

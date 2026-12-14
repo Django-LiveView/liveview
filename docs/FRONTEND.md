@@ -4,7 +4,7 @@ Everything the browser side of Django LiveView understands: the HTML attributes 
 
 ## Calling a Handler
 
-Any element inside `<body data-controller="page">` can call a handler:
+Any element inside `<body data-controller="page">`, or that element itself, can call a handler:
 
 ```html
 <button
@@ -173,7 +173,10 @@ Map keys to handlers while the focus is on the element or inside it:
 ```
 
 - Key names: letters and digits as typed, `esc`, `enter`, `space`, `tab`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`.
-- Modifiers, in this order: `ctrl`, `alt`, `meta`, `shift` (`shift` is not added to letters and digits).
+- Modifiers, in this order: `ctrl`, `alt`, `meta`, `shift`: `ctrl+shift+p`, `alt+f`, `shift+enter`.
+- With a modifier, letters and digits match the physical key, so `alt+f` works on macOS (where it types `ƒ`) and `shift+1` matches as well as `shift+!`.
+- `shift` plus a letter also matches the letter alone when only the letter is mapped (`shift+w` calls the handler of `w`).
+- The map can be on the controller element itself (`<body data-controller="page" data-liveview-keyboard-map='...'>`) for page-wide shortcuts.
 - The element gets `tabindex="-1"` if it cannot receive the focus.
 
 ### `data-liveview-permanent`
@@ -188,6 +191,17 @@ On a `<script>`: run it when the HTML arrives, but not again when the browser hi
 
 - The WebSocket URL is `ws(s)://<host>/ws/liveview/<room>/`. To change the host or protocol, define `window.webSocketConfig = {host: "...", protocol: "wss"}` before loading `liveview.min.js`.
 - Messages sent while the connection is not ready are queued and sent when it opens.
-- If the connection is lost, the client reconnects up to 5 times with exponential backoff.
+- If the connection is lost, the client keeps reconnecting with exponential backoff and jitter, up to 30 seconds between attempts.
 - An element with `id="no-connection"` gets the class `no-connection--show` while the connection is lost and `no-connection--hide` when it is back.
-- The connection is available as `window.myWebSocket`.
+- The connection is available as `window.myWebSocket`. It is replaced on every reconnection, so listeners added to it are lost: to react to incoming messages, listen to `liveview:message` on `document` instead.
+
+```js
+document.addEventListener("liveview:message", (event) => {
+    const data = event.detail; // the dict sent by the handler
+    if (data.error) {
+        console.error(data.error);
+    }
+});
+```
+
+It fires for every message, after the HTML has been rendered.

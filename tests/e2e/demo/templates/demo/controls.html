@@ -1,0 +1,18 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-room="e2e-controls-room">
+<head>
+    <meta charset="UTF-8">
+    <title>Controls | LiveView Test</title>
+</head>
+{# Attributes on the controller element itself, not on a descendant #}
+<body data-controller="page"
+      data-liveview-init="echo_init"
+      data-liveview-keyboard-map='{"ctrl+shift+p": "echo_key", "alt+f": "echo_key", "w": "echo_key", "shift+!": "echo_key"}'>
+    <pre id="echo"></pre>
+    <div style="height: 3000px"></div>
+    <div id="sentinel" data-liveview-intersect-appear="echo_data" data-mode="scroll">Sentinel</div>
+    <div id="no-connection" class="no-connection--hide">No connection</div>
+    <script src="{% static 'liveview/liveview.js' %}" defer></script>
+</body>
+</html>

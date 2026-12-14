@@ -18,3 +18,7 @@ def page_view(request, page):
             "page_template": f"demo/pages/{page}.html",
         },
     )
+
+
+def controls_view(request):
+    return render(request, "demo/controls.html")
