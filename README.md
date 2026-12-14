@@ -14,8 +14,11 @@ Create rich, dynamic user experiences with server-rendered HTML without writing 
 
 - Python 3.10+
 - Django 4.2+
-- Redis (for Channels layer)
-- Channels 4.0+
+- A transport, installed as an extra:
+  - `channels`: Django Channels 4.0+ (and Redis for the channel layer): `pip install "django-liveview[channels]"`
+  - `realtime`: [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), without Channels (Python 3.12+, Django 6.1+): `pip install "django-liveview[realtime]"`
+
+Upgrading from 2.x? Channels is no longer installed by default: `pip install "django-liveview[channels]"` keeps everything as it was, with no other changes. See [Upgrading from 2.x](https://django-liveview.andros.dev/docs/install/).
 
 ---
 

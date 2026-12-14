@@ -6,7 +6,6 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from asgiref.sync import async_to_sync
-from channels.layers import get_channel_layer
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -18,12 +17,14 @@ BROADCAST_GROUP = "broadcast"
 # Exceptions raised when sending to a client that already closed the socket.
 # Matched by name, so the package does not depend on uvicorn or websockets:
 # uvicorn.protocols.utils.ClientDisconnected, websockets.exceptions.ConnectionClosed*
+# and django_asgi_realtime.websocket.WebSocketDisconnect
 _DISCONNECT_NAMES = frozenset(
     {
         "ClientDisconnected",
         "ConnectionClosed",
         "ConnectionClosedOK",
         "ConnectionClosedError",
+        "WebSocketDisconnect",
     }
 )
 
@@ -137,6 +138,14 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
         consumer.broadcast_to_all(data)
         return
 
+    if getattr(settings, "LIVEVIEW_TRANSPORT", "channels") == "realtime":
+        # django-asgi-realtime transport: works from any thread or
+        # process without a channel layer (see liveview.realtime).
+        from liveview.realtime import broadcast as realtime_broadcast
+
+        realtime_broadcast(data)
+        return
+
     # Fallback: send directly through the channel layer
     group = getattr(consumer, "broadcast_group", get_broadcast_group())
     try:
@@ -144,6 +153,9 @@ def send(consumer: Any, data: dict[str, Any], broadcast: bool = False) -> None:
             raise RuntimeError(
                 "The broadcast group is disabled (LIVEVIEW_BROADCAST_GROUP = None)."
             )
+        # Imported here: Channels is optional (the channels extra)
+        from channels.layers import get_channel_layer
+
         channel_layer = get_channel_layer()
         if channel_layer is None:
             raise RuntimeError("No channel layer configured (CHANNEL_LAYERS).")

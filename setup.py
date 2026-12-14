@@ -11,7 +11,7 @@ from pathlib import Path
 from setuptools import setup
 
 # Read the version from pyproject.toml or define it here
-__version__ = "2.6.3"
+__version__ = "3.0.0"
 
 setup(
     name="django-liveview",
@@ -27,11 +27,18 @@ setup(
     include_package_data=True,
     install_requires=[
         "django>=4.2",
-        "channels>=4.0.0",
-        "channels-redis>=4.0.0",
     ],
     extras_require={
+        "channels": [
+            "channels>=4.0.0",
+            "channels-redis>=4.0.0",
+        ],
+        "realtime": [
+            "django-asgi-realtime>=0.9.0; python_version >= '3.12'",
+        ],
         "dev": [
+            "channels>=4.0.0",
+            "channels-redis>=4.0.0",
             "pytest>=7.0.0",
             "pytest-django>=4.5.0",
             "pytest-asyncio>=0.21.0",
@@ -42,6 +49,8 @@ setup(
             "django-stubs>=5.0.0",
             "types-setuptools>=84.0.0",
             "types-channels>=4.3.0",
+            # The realtime transport tests (skipped before Python 3.12)
+            "django-asgi-realtime>=0.9.0; python_version >= '3.12'",
         ],
     },
     python_requires=">=3.10",
@@ -61,6 +70,7 @@ setup(
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
         "Programming Language :: JavaScript",
         "Topic :: Internet :: WWW/HTTP",
         "Topic :: Internet :: WWW/HTTP :: Dynamic Content",

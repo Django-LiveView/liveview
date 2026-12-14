@@ -2,23 +2,68 @@
 
 This guide will help you set up Django LiveView in a new or existing Django project in less than 10 minutes.
 
+Django LiveView runs on one of two transports, installed as an extra. Handlers, templates and the JavaScript client are the same with both:
+
+- **Option A: [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/)**. Python 3.12+ and Django 6.1+. No Channels and no Redis: the WebSocket route goes in `urls.py` and `runserver` serves it.
+- **Option B: Django Channels**. Python 3.10+ and Django 4.2+, with Redis for the channel layer.
+
 ## Prerequisites
 
-- Python 3.10 or higher
-- Django 4.2 or higher
-- Redis server running (for WebSocket support)
+- Python 3.12+ and Django 6.1+ (Option A), or Python 3.10+ and Django 4.2+ (Option B)
+- Option B: a Redis server running
 
 ## Step 1: Installation
 
+### Option A: django-asgi-realtime
+
 ```bash
-pip install "django-liveview<3" daphne
+pip install "django-liveview[realtime]" "django-asgi-realtime[server]"
 ```
 
-`channels` and `channels-redis` are installed as dependencies of `django-liveview`.
+The `server` extra installs Uvicorn, which `runserver` uses to serve WebSockets.
+
+### Option B: Django Channels
+
+```bash
+pip install "django-liveview[channels]" daphne
+```
+
+The `channels` extra installs `channels` and `channels-redis`.
 
 ## Step 2: Configure Django Settings
 
-### Add apps to INSTALLED_APPS
+### Option A: django-asgi-realtime
+
+```python
+# settings.py
+INSTALLED_APPS = [
+    "django_asgi_realtime",  # Before django.contrib.staticfiles, for runserver
+    "liveview",
+    # Your Django apps
+    "django.contrib.admin",
+    "django.contrib.auth",
+    # ... rest of your apps
+]
+
+ASGI_APPLICATION = "your_project.asgi.application"
+
+# send(None, data, broadcast=True) publishes through django-asgi-realtime
+LIVEVIEW_TRANSPORT = "realtime"
+```
+
+Messages between connections travel in memory by default, which is enough for development and a single process. With several processes, set `PUBSUB` to a backend that crosses them (SQLite, PostgreSQL, the database or Redis):
+
+```python
+# settings.py
+PUBSUB = {
+    "default": {
+        "BACKEND": "django_asgi_realtime.pubsub.backends.redis.RedisPubSub",
+        "LOCATION": "redis://127.0.0.1:6379/0",
+    }
+}
+```
+
+### Option B: Django Channels
 
 ```python
 # settings.py
@@ -31,12 +76,6 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     # ... rest of your apps
 ]
-```
-
-### Configure ASGI and Channels
-
-```python
-# settings.py
 
 # Set ASGI as the application interface
 ASGI_APPLICATION = "your_project.asgi.application"
@@ -55,6 +94,36 @@ CHANNEL_LAYERS = {
 ```
 
 ## Step 3: Configure ASGI Routing
+
+### Option A: django-asgi-realtime
+
+```python
+# your_project/asgi.py
+import os
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "your_project.settings")
+
+from django_asgi_realtime.asgi import get_asgi_application  # noqa: E402
+
+application = get_asgi_application()
+```
+
+Add the WebSocket route to your root `urls.py`. It goes through your `MIDDLEWARE`, so `consumer.scope["user"]` and `consumer.scope["session"]` work as usual (every middleware must be async-capable, as Django's own are):
+
+```python
+# your_project/urls.py
+from django.contrib import admin
+from django.urls import include, path
+from liveview.realtime import liveview_path
+
+urlpatterns = [
+    liveview_path(),  # ws/liveview/<str:room_name>/
+    path("admin/", admin.site.urls),
+    path("", include("your_app.urls")),
+]
+```
+
+### Option B: Django Channels
 
 Create or update your `asgi.py` file:
 
@@ -221,15 +290,22 @@ urlpatterns = [
 
 ## Step 6: Run Your Application
 
-### Start Redis (if not already running)
+### Option A: django-asgi-realtime
 
 ```bash
-redis-server
+# Development: runserver serves HTTP and WebSockets with Uvicorn
+python manage.py runserver
+
+# Production
+uvicorn your_project.asgi:application --ws-per-message-deflate false
 ```
 
-### Run Django with Daphne
+### Option B: Django Channels
 
 ```bash
+# Start Redis (if not already running)
+redis-server
+
 # Development
 python manage.py runserver
 
@@ -266,11 +342,19 @@ Check server console output. You should see:
 
 **Problem:** `WebSocket connection to 'ws://localhost:8000/ws/liveview/...' failed`
 
-**Solutions:**
+**Solutions with django-asgi-realtime:**
+1. Check that `liveview_path()` is in your root `urls.py`
+2. Verify `django_asgi_realtime` is in `INSTALLED_APPS` before `django.contrib.staticfiles`, so `runserver` serves WebSockets
+3. A 403 on the handshake means the `Origin` was refused: add it to `ALLOWED_HOSTS` or `CSRF_TRUSTED_ORIGINS`
+4. If the server refuses to start naming a middleware, that middleware is sync-only: make it async-capable (`MiddlewareMixin`)
+
+**Solutions with Django Channels:**
 1. Make sure Redis is running: `redis-cli ping` should return `PONG`
 2. Check `CHANNEL_LAYERS` configuration in settings.py
 3. Verify `daphne` is first in `INSTALLED_APPS`
 4. Make sure you're using `runserver` or `daphne` (not gunicorn/uwsgi)
+
+**Both:** `ModuleNotFoundError` or an `ImportError` asking for an extra means no transport is installed: since 3.0, install `django-liveview[realtime]` or `django-liveview[channels]`.
 
 ### Components Not Imported
 

@@ -80,6 +80,8 @@ uv run pytest
 uv run pytest tests/test_decorators.py::test_register_stores_handler_by_name
 ```
 
+The tests of the django-asgi-realtime transport (`tests/test_realtime.py`, `tests/test_without_channels.py`) need Python 3.12+ and Django 6.1+, with the `realtime` extra installed. `tests/test_without_channels.py` runs each test in a process where importing Channels fails, as in a project that only installed `django-liveview[realtime]`.
+
 Browser tests (Playwright) for the navigation history, against the demo
 project in `tests/e2e`, using Docker. They load the built JavaScript, so
 build it first after changing `frontend/`:
@@ -135,10 +137,12 @@ django-liveview/
 ├── liveview/                  # Main Python package
 │   ├── __init__.py            # Public API: send, liveview_handler, liveview_registry
 │   ├── apps.py                # Auto-discovery of liveview_components modules
-│   ├── consumers.py           # WebSocket consumer
+│   ├── consumers.py           # Consumers on Django Channels (channels extra)
+│   ├── realtime.py            # Consumer and helpers on django-asgi-realtime (realtime extra)
+│   ├── protocol.py            # Helpers shared by both transports
 │   ├── decorators.py          # Handler registry and decorator
 │   ├── connections.py         # send() and broadcasting
-│   ├── routing.py             # WebSocket URL patterns
+│   ├── routing.py             # WebSocket URL patterns for Channels
 │   ├── templatetags/          # {% liveview_room_uuid %}
 │   ├── py.typed               # PEP 561 typing marker
 │   └── static/liveview/       # Built JavaScript

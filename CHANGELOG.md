@@ -5,6 +5,60 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-14
+
+Django LiveView can now run without Channels, on [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), and Channels is no longer a required dependency. Handlers, templates and the JavaScript client do not change. This release gathers the three release candidates below.
+
+### Upgrading from 2.x
+- Install the `channels` extra to keep everything as it was: `pip install "django-liveview[channels]"`. It installs the same packages 2.x did (`channels` and `channels-redis`); settings, `asgi.py` and handlers stay the same
+- To move to django-asgi-realtime, see https://django-liveview.andros.dev/docs/install/
+
+### Added
+- `liveview.realtime`, the transport on django-asgi-realtime (extra `realtime`, Python 3.12+ and Django 6.1+): `RealtimeLiveViewConsumer`, `liveview_path()` for `urls.py`, and `broadcast()`, `send_to_room()`, `send_to_user()`, `publish_to_group()` and `apublish_to_group()` to send from any thread or process
+- `LIVEVIEW_TRANSPORT` and `LIVEVIEW_PUBSUB` settings
+- Python 3.13 classifier
+
+### Changed
+- **Breaking:** Channels is an optional dependency (extra `channels`). A plain `pip install django-liveview` installs no transport
+- The transport is no longer labelled experimental
+- The `realtime` extra only applies on Python 3.12+ (environment marker), so projects and lock files that also support older Python versions resolve (`uv sync --extra dev` failed on the release candidates). The `dev` extra installs django-asgi-realtime too, and its tests are skipped where it is not installed
+
+### Fixed
+- The 3.0.0rc1 entry listed async versions of `broadcast()`, `send_to_room()` and `send_to_user()` that do not exist: from async code, use `await apublish_to_group()`
+
+## [3.0.0rc3] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview[realtime]==3.0.0rc3"`.
+
+### Fixed
+- `liveview.realtime`: a reply sent after the client closed the socket (django-asgi-realtime's `WebSocketDisconnect`) is dropped and logged at `debug` level, as with Uvicorn and websockets, instead of logging the handler as failed with a traceback
+
+## [3.0.0rc2] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview[realtime]==3.0.0rc2"` (a plain `pip install django-liveview`
+keeps installing 2.x).
+
+### Changed
+- **Breaking:** Channels is no longer a required dependency. Pick a transport with an extra: `django-liveview[channels]` (Channels and channels-redis, what 2.x installed) or `django-liveview[realtime]` (django-asgi-realtime, no Channels at all)
+- `liveview`, `liveview.connections`, `liveview.decorators`, `liveview.realtime` and the template tags import without Channels installed. `liveview.consumers` and `liveview.routing` still need it, and say which extra to install when it is missing
+- Helpers shared by both transports (`camel_to_snake`, `convert_keys_to_snake_case`, `resolve_broadcast_group`...) moved to `liveview.protocol`. They are still importable from `liveview.consumers`
+
+## [3.0.0rc1] - 2026-12-13
+
+Release candidate, not meant for production yet: install it explicitly with
+`pip install "django-liveview==3.0.0rc1"` (a plain `pip install django-liveview`
+keeps installing 2.x).
+
+### Added
+- Experimental transport on [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), without Channels: `liveview.realtime`. Optional extra `realtime` (`pip install "django-liveview[realtime]==3.0.0rc1"`), which needs Python 3.12+ and Django 6.1+
+- `RealtimeLiveViewConsumer`: served from `urls.py` with `liveview_path()`, through Django's middleware, session and authentication. Handlers do not change and keep running synchronously. LiveView groups (room, broadcast and a new per-user group) become pub/sub topics, so a broadcast is encoded once per process instead of once per consumer
+- `broadcast()`, `send_to_room()` and `send_to_user()` (and their async versions) send from any thread or process: threads started by a handler, task workers and management commands, with no channel layer
+
+### Changed
+- With `LIVEVIEW_TRANSPORT = "realtime"`, `send(None, data, broadcast=True)` publishes through django-asgi-realtime instead of the Channels layer. Without the setting nothing changes
+
 ## [2.6.3] - 2026-12-02
 
 ### Fixed

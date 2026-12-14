@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-liveview"
-version = "2.6.3"
+version = "3.0.0"
 description = "Real-time server-rendered interfaces for Django using WebSockets"
 readme = "README.md"
 authors = [
@@ -27,6 +27,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: JavaScript",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
@@ -37,12 +38,22 @@ keywords = ["django", "liveview", "websockets", "realtime", "stimulus", "channel
 requires-python = ">=3.10"
 dependencies = [
     "django>=4.2",
-    "channels>=4.0.0",
-    "channels-redis>=4.0.0",
 ]
 
 [project.optional-dependencies]
+# Pick a transport. Channels: LiveViewConsumer and AsyncLiveViewConsumer.
+channels = [
+    "channels>=4.0.0",
+    "channels-redis>=4.0.0",
+]
+# Transport without Channels (liveview.realtime). Needs Python 3.12+ and
+# Django 6.1+, so it is optional while LiveView supports older versions.
+realtime = [
+    "django-asgi-realtime>=0.9.0; python_version >= '3.12'",
+]
 dev = [
+    "channels>=4.0.0",
+    "channels-redis>=4.0.0",
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",
     "pytest-asyncio>=0.21.0",
@@ -53,6 +64,8 @@ dev = [
     "django-stubs>=5.0.0",
     "types-setuptools>=84.0.0",
     "types-channels>=4.3.0",
+    # The realtime transport tests (skipped before Python 3.12)
+    "django-asgi-realtime>=0.9.0; python_version >= '3.12'",
 ]
 
 [project.urls]

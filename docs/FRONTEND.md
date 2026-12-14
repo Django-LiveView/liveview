@@ -46,7 +46,7 @@ All keys are converted from camelCase to snake_case, so `data-product-id` arrive
 - If the element is a field outside a form: its own value.
 - Checkboxes send `True` or `False`; radio buttons only send the checked one.
 
-`consumer.scope` gives access to the connection, for example `consumer.scope["user"]` when the ASGI router uses `AuthMiddlewareStack`.
+`consumer.scope` gives access to the connection, for example `consumer.scope["user"]`. With Django Channels it comes from `AuthMiddlewareStack` in the ASGI router; with django-asgi-realtime, from the project's `MIDDLEWARE`.
 
 ## Sending HTML to the Browser
 
@@ -87,7 +87,15 @@ send(consumer, data, broadcast=True)
 send(None, data, broadcast=True)
 ```
 
-Broadcasting needs a channel layer (`CHANNEL_LAYERS`).
+Broadcasting goes through the transport. With Django Channels it needs a channel layer (`CHANNEL_LAYERS`). With django-asgi-realtime it uses `PUBSUB` (in memory by default), and `send(None, data, broadcast=True)` needs `LIVEVIEW_TRANSPORT = "realtime"`. django-asgi-realtime also sends to a room or to every tab of a user, from any thread or process:
+
+```python
+from liveview.realtime import broadcast, send_to_room, send_to_user
+
+broadcast(data)
+send_to_room(room_name, data)
+send_to_user(user, data)
+```
 
 ## Inline Scripts
 
