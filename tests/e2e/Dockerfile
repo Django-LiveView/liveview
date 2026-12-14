@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-RUN pip install --no-cache-dir "django>=4.2" "channels>=4.0" "channels-redis>=4.0" daphne
+RUN pip install --no-cache-dir "django>=4.2" "channels>=4.0" "channels-redis>=4.0" "redis<8" daphne
 
 # The django-liveview package is mounted at /package
 ENV PYTHONPATH=/package

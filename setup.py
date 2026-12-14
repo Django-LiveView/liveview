@@ -32,13 +32,16 @@ setup(
         "channels": [
             "channels>=4.0.0",
             "channels-redis>=4.0.0",
+            # redis-py 8 sets a 5 s socket timeout that breaks channels-redis 4.3
+            "redis<8",
         ],
         "realtime": [
-            "django-asgi-realtime>=0.9.0; python_version >= '3.12'",
+            "django-asgi-realtime[server]>=0.9.0; python_version >= '3.12'",
         ],
         "dev": [
             "channels>=4.0.0",
             "channels-redis>=4.0.0",
+            "redis<8",
             "pytest>=7.0.0",
             "pytest-django>=4.5.0",
             "pytest-asyncio>=0.21.0",
