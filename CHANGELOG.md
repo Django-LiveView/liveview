@@ -5,6 +5,19 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-14
+
+### Added
+- `liveview:message` event on `document` for every message received, after its HTML is rendered (`event.detail` is the data sent by the handler). Unlike listeners on `window.myWebSocket`, it survives reconnections
+
+### Fixed
+- `data-liveview-keyboard-map`, `data-liveview-init`, `data-liveview-focus` and the intersect attributes were ignored on the controller element itself (`<body data-controller="page" ...>`): only its descendants were looked up
+- Keyboard maps: `shift` was dropped for letters and digits, so `ctrl+shift+p` could never be mapped. Now `shift+<letter>` matches first and falls back to the letter alone, so existing maps keep working
+- Keyboard maps: with a modifier, letters and digits match the physical key when the browser reports another character, so `alt+f` works on macOS (where it types `ƒ`)
+- Intersect handlers received the internal markers `intersection_observed` and `intersection_threshold_used` in `content["data"]`
+- The `channels` extra installs `redis<8`: redis-py 8 sets a 5 second socket timeout, and channels-redis 4.3 consumers crashed with `TimeoutError` after a few idle seconds
+- The `realtime` extra installs django-asgi-realtime with its `server` extra (Uvicorn): without it, `runserver` printed "Uvicorn is not installed: websockets are disabled"
+
 ## [3.0.0] - 2026-12-14
 
 Django LiveView can now run without Channels, on [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), and Channels is no longer a required dependency. Handlers, templates and the JavaScript client do not change. This release gathers the three release candidates below.
