@@ -5,6 +5,27 @@ All notable changes to Django LiveView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-14
+
+Django LiveView can now run without Channels, on [django-asgi-realtime](https://pypi.org/project/django-asgi-realtime/), and Channels is no longer a required dependency. Handlers, templates and the JavaScript client do not change. This release gathers the three release candidates below.
+
+### Upgrading from 2.x
+- Install the `channels` extra to keep everything as it was: `pip install "django-liveview[channels]"`. It installs the same packages 2.x did (`channels` and `channels-redis`); settings, `asgi.py` and handlers stay the same
+- To move to django-asgi-realtime, see https://django-liveview.andros.dev/docs/install/
+
+### Added
+- `liveview.realtime`, the transport on django-asgi-realtime (extra `realtime`, Python 3.12+ and Django 6.1+): `RealtimeLiveViewConsumer`, `liveview_path()` for `urls.py`, and `broadcast()`, `send_to_room()`, `send_to_user()`, `publish_to_group()` and `apublish_to_group()` to send from any thread or process
+- `LIVEVIEW_TRANSPORT` and `LIVEVIEW_PUBSUB` settings
+- Python 3.13 classifier
+
+### Changed
+- **Breaking:** Channels is an optional dependency (extra `channels`). A plain `pip install django-liveview` installs no transport
+- The transport is no longer labelled experimental
+- The `realtime` extra only applies on Python 3.12+ (environment marker), so projects and lock files that also support older Python versions resolve (`uv sync --extra dev` failed on the release candidates). The `dev` extra installs django-asgi-realtime too, and its tests are skipped where it is not installed
+
+### Fixed
+- The 3.0.0rc1 entry listed async versions of `broadcast()`, `send_to_room()` and `send_to_user()` that do not exist: from async code, use `await apublish_to_group()`
+
 ## [3.0.0rc3] - 2026-12-13
 
 Release candidate, not meant for production yet: install it explicitly with
